@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMR</title>
+
+<style>
+body{
+  background:#0e0f14;
+  color:#fff;
+  font-family:system-ui;
+  margin:0;
+  padding:10px;
+  padding-bottom:240px;
+}
+
+h3{margin:6px 0}
+
+.card{
+  background:#161822;
+  border-radius:14px;
+  padding:12px;
+  margin-bottom:12px;
+  box-shadow:0 4px 12px rgba(0,0,0,.5);
+}
+
+.row{display:flex;gap:8px}
+
+.box{
+  flex:1;
+  height:60px;
+  border-radius:12px;
+  background:#232635;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:22px;
+}
+
+.active{outline:2px solid #00ff99}
+
+.green{color:#00ff99}
+.red{color:#ff4444}
+
+.hist{
+  max-height:260px;
+  overflow-y:auto;
+  font-size:14px;
+}
+
+.keypad{
+  position:fixed;
+  bottom:0;
+  left:0;
+  right:0;
+  background:#0b0c12;
+  padding:10px;
+}
+
+.keys{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:8px;
+}
+
+.key{
+  background:#232635;
+  border-radius:10px;
+  padding:14px 0;
+  text-align:center;
+  font-size:18px;
+}
+
+button{
+  border:none;
+  border-radius:10px;
+  padding:10px 14px;
+  font-size:16px;
+}
+
+.btn-row{
+  display:flex;
+  justify-content:space-between;
+  margin-bottom:6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+<div class="btn-row">
+  <b>閒 PLAYER / 莊 BANKER</b>
+  <button onclick="clearCurrent()">清除本局</button>
+</div>
+<div class="row" id="slots"></div>
+</div>
+
+<div class="card">
+<h3>S / M / R 建議</h3>
+<div id="S"></div>
+<div id="M"></div>
+<div id="R"></div>
+</div>
+
+<div class="card">
+<h3>最近20局命中率</h3>
+<div id="rate">S:0% ｜ M:0% ｜ R:0%</div>
+</div>
+
+<div class="card">
+<h3>實際結果</h3>
+<button onclick="submitResult('閒')">開閒</button>
+<button onclick="submitResult('莊')">開莊</button>
+<button onclick="submitResult('和')">和</button>
+</div>
+
+<div class="card hist">
+<h3>歷史紀錄</h3>
+<div id="history"></div>
+</div>
+
+<!-- 鍵盤 -->
+<div class="keypad">
+<div class="keys">
+<div class="key" onclick="inputCard('A')">A</div>
+<div class="key" onclick="inputCard('2')">2</div>
+<div class="key" onclick="inputCard('3')">3</div>
+<div class="key" onclick="inputCard('4')">4</div>
+<div class="key" onclick="inputCard('5')">5</div>
+<div class="key" onclick="inputCard('6')">6</div>
+<div class="key" onclick="inputCard('7')">7</div>
+<div class="key" onclick="inputCard('8')">8</div>
+<div class="key" onclick="inputCard('9')">9</div>
+<div class="key" onclick="inputCard('10')">10</div>
+<div class="key" onclick="inputCard('J')">J</div>
+<div class="key" onclick="inputCard('Q')">Q</div>
+<div class="key" onclick="inputCard('K')">K</div>
+<div class="key" onclick="inputCard('X')">不補</div>
+</div>
+</div>
+
+<script>
+const order=["P1","P2","B1","B2","P3","B3"];
+let cards={P1:"",P2:"",B1:"",B2:"",P3:"",B3:""};
+let currentIndex=0;
+let history=[];
+let S_rec="",M_rec="",R_rec="";
+
+function renderSlots(){
+  const div=document.getElementById("slots");
+  div.innerHTML="";
+  order.forEach((k,i)=>{
+    let d=document.createElement("div");
+    d.className="box"+(i===currentIndex?" active":"");
+    d.innerText=cards[k]||"";
+    d.onclick=()=>{currentIndex=i; renderSlots();}
+    div.appendChild(d);
+  });
+}
+renderSlots();
+
+function clearCurrent(){
+  cards={P1:"",P2:"",B1:"",B2:"",P3:"",B3:""};
+  currentIndex=0;
+  renderSlots();
+  calculate();
+}
+
+function cardValue(c){
+  if(!c||c==="X") return 0;
+  if(c==="A") return 1;
+  if(["10","J","Q","K"].includes(c)) return 0;
+  return parseInt(c)||0;
+}
+
+function inputCard(c){
+  cards[order[currentIndex]]=c;
+  if(currentIndex<5) currentIndex++;
+  calculate();
+  renderSlots();
+}
+
+function calculate(){
+  let all=Object.values(cards);
+
+  /* S */
+  let Sscore=0;
+  all.forEach(c=>{
+    if(c==="8")Sscore+=4;
+    if(c==="9"||c==="A")Sscore+=3;
+    if(c==="2"||c==="3")Sscore+=2;
+    if(c==="4"||c==="5")Sscore+=1;
+  });
+  let Sbet=Sscore>5?"閒":"莊";
+
+  /* M */
+  let publicCount=all.filter(c=>["10","J","Q","K"].includes(c)).length;
+  let pSum=cardValue(cards.P1)+cardValue(cards.P2)+cardValue(cards.P3);
+  let bSum=cardValue(cards.B1)+cardValue(cards.B2)+cardValue(cards.B3);
+  let diff=pSum-bSum;
+  let polarity=publicCount%2===0?1:-1;
+  let Mbet=(polarity*diff)>0?"閒":"莊";
+
+  /* R */
+  let total=pSum+bSum;
+  let Rbet=(total>=1&&total<=9)?"閒":"莊";
+  let cardCount=all.filter(c=>c&&c!=="X").length;
+  let hasPublic=all.some(c=>["10","J","Q","K"].includes(c));
+  let flip=false;
+  if(cardCount===4 && !hasPublic) flip=true;
+  if(cardCount===5||cardCount===6) flip=true;
+  if(flip) Rbet=Rbet==="閒"?"莊":"閒";
+
+  S_rec=Sbet; M_rec=Mbet; R_rec=Rbet;
+
+  document.getElementById("S").innerText=`S：${Sscore} 分 → ${Sbet}`;
+  document.getElementById("M").innerText=`M：公牌 ${publicCount} 張｜點差 ${diff} → ${Mbet}`;
+  document.getElementById("R").innerText=`R：尾數和 ${total}｜翻邊 ${flip?"是":"否"} → ${Rbet}`;
+}
+
+function submitResult(result){
+  let pCards=`${cards.P1} ${cards.P2} ${cards.P3}`;
+  let bCards=`${cards.B1} ${cards.B2} ${cards.B3}`;
+
+  let Sres=(S_rec===result)?"準":"失敗";
+  let Mres=(M_rec===result)?"準":"失敗";
+  let Rres=(R_rec===result)?"準":"失敗";
+
+  history.unshift({pCards,bCards,result,Sres,Mres,Rres});
+  renderHistory();
+  renderRate();
+  clearCurrent();
+}
+
+function renderHistory(){
+  let html="";
+  history.forEach(h=>{
+    html+=`
+    <div>
+    閒:${h.pCards} ｜莊:${h.bCards} 結果:${h.result}<br>
+    <span class="${h.Sres==="準"?"green":"red"}">S:${h.Sres}</span>
+    <span class="${h.Mres==="準"?"green":"red"}"> M:${h.Mres}</span>
+    <span class="${h.Rres==="準"?"green":"red"}"> R:${h.Rres}</span>
+    </div><hr>`;
+  });
+  document.getElementById("history").innerHTML=html;
+}
+
+function renderRate(){
+  let last20=history.slice(0,20);
+  if(last20.length===0){
+    document.getElementById("rate").innerText="S:0% ｜ M:0% ｜ R:0%";
+    return;
+  }
+  let s=0,m=0,r=0;
+  last20.forEach(h=>{
+    if(h.Sres==="準")s++;
+    if(h.Mres==="準")m++;
+    if(h.Rres==="準")r++;
+  });
+  let total=last20.length;
+  document.getElementById("rate").innerText=
+    `S:${Math.round(s/total*100)}% ｜ M:${Math.round(m/total*100)}% ｜ R:${Math.round(r/total*100)}%`;
+}
+</script>
+
+</body>
+</html>
